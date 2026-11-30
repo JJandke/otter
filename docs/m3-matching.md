@@ -1,25 +1,27 @@
-# M3 increment B — conservative event matching
+# M3 increment B — conservative event matching (Issue #13)
 
-Prerequisite: the exact delivered Issue #13 foundation increment must already
+Prerequisite: the exact delivered foundation increment must already
 be applied and tested. This increment adds only `src/otter/event_matching.py`,
 `tests/test_m3_matching.py` and this guide. Schema remains **4**. No existing
 application source, authentication, database, cursor or migration is changed.
 
-## Exact preparation base
+## Verified base and acceptance
 
-The visible local M3 branch did not yet contain the owner's tested Issue #13
-commit, and GitHub was unreachable. No owner commit SHA or Issue B number is
-invented. The verified base is:
+Foundation commit: `bb3e6f31e511d7cc6d4a107844f5633a2440d218`.
+Accepted B commit: `151ce29c1ba1f0ad5c0f0b83abb8be32d2a77779`.
+The owner confirmed **B is Issue #13**, **C is Issue #14**, and B's tests passed
+on macOS and Ubuntu. Ubuntu results are owner-reported, not a preparation run.
 
-- Git base commit: `39ab59d9a4a6481217492a5ae59e755a916d52da`.
-- Prerequisite: `OTTER_M3_Issue_13_Foundation.patch`.
-- Prerequisite SHA-256: `838b23c8ddcd1e25f3c29f36a78f903807f0ed7a70b33db0ff74d3818f07975c`.
-- Complete prerequisite Git tree: `1f3e847010c68ac70d055f1521ad0715a19eba61`.
+The originally delivered foundation artifact is still named
+`OTTER_M3_Issue_13_Foundation.patch`; its historical filename does not redefine
+the confirmed Issue mapping. Its SHA-256 is
+`838b23c8ddcd1e25f3c29f36a78f903807f0ed7a70b33db0ff74d3818f07975c`.
+The complete prerequisite Git tree is
+`1f3e847010c68ac70d055f1521ad0715a19eba61`.
 
-The tree identifies tracked file contents/modes, independently of commit message
-or parent. Your committed Issue #13 can have a different SHA and the same tree.
-No commit was made to manufacture a preparation base. This patch contains only
-B; do not reapply #13 or reset a working checkout to the old Git base.
+For an unpatched foundation checkout, that tree and the base above identify
+B's exact prerequisites. If B is already committed, do not reapply it or reset
+a working checkout to the foundation revision.
 
 ## Matching contract
 
@@ -89,7 +91,7 @@ restore a removed event.
 
 ## Inspect and apply in the tested checkout
 
-Use the checkout where Issue #13 passed, in macOS Terminal, PyCharm's project
+Use the foundation checkout, in macOS Terminal, PyCharm's project
 Terminal or the equivalent isolated Ubuntu checkout. Do not create another clone
 or copy any credentials/profile/database for this increment.
 
@@ -100,11 +102,11 @@ git log -1 --oneline
 git rev-parse 'HEAD^{tree}'
 ```
 
-Require the M3 branch and a clean committed Issue #13 tree equal to
+For a fresh B application, require the M3 branch and a clean foundation tree equal to
 `1f3e847010c68ac70d055f1521ad0715a19eba61`. If it differs, inspect the differences
 and provide the actual SHA/tree before applying; do not reset or overwrite work.
-The session's visible `~/Downloads/otter-m3` was empty, so an unconditional `cd`
-to that directory would not identify your tested checkout.
+The current macOS checkout is nested at `~/Downloads/otter-m3/otter`; the
+parent directory alone is not the Git checkout.
 
 Download `OTTER_M3_Issue_B_Matching.patch` into Downloads, then from the tested
 checkout run these one at a time. Stop on any failure:
@@ -163,13 +165,13 @@ git add -- src/otter/event_matching.py tests/test_m3_matching.py docs/m3-matchin
 git diff --cached --check
 git diff --cached
 .venv/bin/python scripts/check_public_tree.py
-git commit -m "feat(sync): match timetable occurrences conservatively"
+git commit -m "feat(sync): match timetable occurrences conservatively" -m "Refs #13"
 ```
 
-Add `Refs #N` as the commit body using the actual GitHub Issue B number when
-known. No numeric reference is guessed here and no Issue is closed. Preparation
-does not commit, push, merge, create/edit Issues or deploy. Share the resulting
-SHA, Issue number and macOS/Ubuntu results before the next increment.
+`Refs #13` links the confirmed matching Issue without an automatic close.
+Preparation does not commit, push, merge, create/edit Issues or deploy. The
+owner has since supplied the accepted B SHA and both-host passing results;
+C (#14) is the next increment.
 
 Before committing, if staged, first unstage just these additions:
 
@@ -184,7 +186,7 @@ git apply --reverse --check "$patch_file"
 git apply --reverse "$patch_file"
 ```
 
-Reversal removes B only; it preserves all Issue #13 source and schema-4 data.
+Reversal removes B only; it preserves all foundation source and schema-4 data.
 After committing use a reviewed `git revert <B-commit-sha>`. No database restore
 or migration is needed because B writes no runtime data. Stop after B until the
 owner reports tests/approval; C is the next source-modification increment.
