@@ -27,6 +27,9 @@ CONFIG_REASONS = frozenset({
     "unsafe_state_directory", "database_and_profile_must_be_separate", "unsafe_state_parent",
 })
 STORAGE_REASONS = frozenset({
+    "invalid_event_identity_context", "invalid_event_identity", "invalid_event_state",
+    "invalid_event_history", "invalid_event_signature", "invalid_sync_state", "invalid_sync_receipt",
+    "unsupported_sync_policy", "invalid_observation_range", "observation_time_regressed",
     "storage_busy", "storage_constraint_failed", "storage_sql_failed", "storage_io_failed",
     "unsafe_store_file", "unsafe_store_directory", "store_directory_must_be_owned_and_private",
     "unrecognized_store_directory", "invalid_store_marker", "store_already_in_use",

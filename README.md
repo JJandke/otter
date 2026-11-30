@@ -5,16 +5,16 @@ validation of the exact Provadis timetable API. M2 adds normalized observations,
 conservative snapshot assessment and recoverable SQLite persistence. Event
 synchronization, ICS generation, scheduling and deployment remain later milestones.
 
-**Status — 26 November 2026:** the owner reports increments A–F (Issues #4–#9)
-passed their tests on macOS and Ubuntu. Issue #10 adds the final composed tests
-and [M2 acceptance/operator guide](docs/m2-acceptance.md); verification of this
-increment on both hosts is still required. M1's long-duration authentication
-acceptance remains a separate gate; it is not inferred from storage tests.
+**M3 increment A — Issue #13:** M1 and M2 are accepted by the owner.
+The [M3 foundation guide](docs/m3-foundation.md) documents schema **4**, stable
+identity allocation, verified observation reads and upgrade/rollback commands.
+Matching and synchronization are still later increments. This increment's
+macOS/Ubuntu owner verification is pending.
 
 ## M2 operators start here
 
 Read [current commands, acceptance matrix and evidence](docs/m2-acceptance.md).
-Schema is version **3**. Existing stores require explicit migration if older;
+Current schema is version **4** (M2 used version 3). Existing stores require explicit migration if older;
 never initialize over missing/corrupt history. Backup/restore and explicit
 quarantine expiry are in the [recovery runbook](docs/m2-recovery.md).
 

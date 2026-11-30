@@ -66,7 +66,8 @@ class StorageTests(unittest.TestCase):
         self.assertIsNone(status["last_accepted"])
         names = {row["name"] for row in self.store.schema() if row["type"] == "table"}
         self.assertEqual(names, {"schema_migration", "fetch_attempt", "snapshot_content",
-                                 "snapshot_event", "store_state"})
+                                 "snapshot_event", "store_state", "calendar_event", "event_lifecycle",
+                                 "event_signature", "event_observation", "event_change", "sync_observation", "sync_state"})
         self.assertEqual(self.directory.stat().st_mode & 0o777, 0o700)
         for path in (self.directory / DATABASE, self.directory / ".owner", self.directory / ".lock"):
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
