@@ -124,7 +124,9 @@ class MigrationTests(unittest.TestCase):
 
     def test_preexisting_unknown_database_is_not_initialized_by_migrate(self):
         db = self.connect()
-        for name in ("store_state", "fetch_attempt", "snapshot_event", "snapshot_content", "schema_migration"):
+        for name in ("event_change", "event_observation", "event_signature", "event_lifecycle",
+                     "calendar_event", "sync_observation", "sync_state", "store_state",
+                     "fetch_attempt", "snapshot_event", "snapshot_content", "schema_migration"):
             db.execute(f"DROP TABLE {name}")
         db.execute("CREATE TABLE unrelated(value TEXT)")
         with self.assertRaisesRegex(StorageError, "unrecognized_store_schema"):

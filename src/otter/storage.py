@@ -17,6 +17,7 @@ from ._store_files import (
     migration_backup, reserve, storage_errors, sync_directory, sync_file,
 )
 from .assessment import AcceptedBaseline
+from .event_models import EligibleObservation, canonical_uuid
 from .models import NormalizedEvent, SnapshotCandidate
 from .normalization import (
     EPOCH, canonical_snapshot_bytes, fingerprint_snapshot, normalize_event, utc_microseconds,
@@ -65,6 +66,10 @@ def _state_check(connection: sqlite3.Connection) -> None:
         "SELECT 1 FROM fetch_attempt WHERE attempt_no=? AND status='accepted'", (pointer,)
     ).fetchone() is None:
         raise StorageError("invalid_accepted_pointer")
+
+    if connection.execute("SELECT 1 FROM schema_migration WHERE version=4").fetchone():
+        from .event_integrity import check_event_state
+        check_event_state(connection)
 
 
 def _load_content(connection: sqlite3.Connection, content_id: int) -> SnapshotCandidate:
@@ -130,7 +135,8 @@ def migrate_store(directory: Path, *, now: datetime | None = None) -> bool:
                 version = migrations.check_schema(connection, require_current=False)
                 if version == 0:
                     raise StorageError("uninitialized_store_schema")
-                _state_check(connection)
+                from .backups import _inspect
+                _inspect(connection)  # Verify all old payloads/schema before the backup and DDL.
                 if version == len(migrations.MIGRATIONS):
                     return False
                 migration_backup(connection, directory, version)
@@ -139,7 +145,7 @@ def migrate_store(directory: Path, *, now: datetime | None = None) -> bool:
                     migrations.apply_pending(connection, version, _time(now))
                     migrations.check_schema(connection)
                     _state_check(connection)
-                    integrity_check(connection, full=True)
+                    _inspect(connection)
                     connection.execute("COMMIT")
                 except BaseException:
                     if connection.in_transaction:
@@ -165,9 +171,12 @@ class Store:
             self.directory = checked_directory(directory)
             connection = connect(self.directory / DATABASE)  # mode=rw never creates.
             try:
+                # All startup checks see one committed snapshot while another writer runs.
+                connection.execute("BEGIN")
                 integrity_check(connection)
                 migrations.check_schema(connection)
                 _state_check(connection)
+                connection.execute("ROLLBACK")  # Read-only startup snapshot.
             except BaseException:
                 connection.close()
                 raise
@@ -303,6 +312,49 @@ class Store:
             if row is None:
                 raise StorageError("content_not_found")
             return row[0] is not None
+
+    def eligible_observations(self, *, after_attempt_no: int = 0,
+                              through_attempt_no: int | None = None,
+                              limit: int = 100) -> tuple[EligibleObservation, ...]:
+        """Read distinct accepted live receipts; never reconcile or advance state.
+
+        Read each bounded batch in one snapshot, including content verification.
+        The later sync caller must reread under its write transaction. Imports,
+        held/failed attempts and legacy receipt-less rows are not evidence.
+        """
+        if (type(after_attempt_no) is not int or after_attempt_no < 0
+                or type(limit) is not int or not 1 <= limit <= 10000
+                or (through_attempt_no is not None and
+                    (type(through_attempt_no) is not int or through_attempt_no < after_attempt_no))):
+            raise StorageError("invalid_observation_range")
+        with self._read() as connection:
+            eligible = "status='accepted' AND origin='live' AND capture_digest IS NOT NULL"
+            previous = connection.execute(
+                f"SELECT received_at_utc_us FROM fetch_attempt WHERE {eligible} AND attempt_no<=? ORDER BY attempt_no DESC LIMIT 1",
+                (after_attempt_no,)).fetchone()
+            reference = previous[0] if previous else None
+            rows = connection.execute(
+                f"SELECT * FROM fetch_attempt WHERE {eligible} AND attempt_no>? AND (? IS NULL OR attempt_no<=?) ORDER BY attempt_no LIMIT ?",
+                (after_attempt_no, through_attempt_no, through_attempt_no, limit)).fetchall()
+            result = []
+            for row in rows:
+                canonical_uuid(row["observation_uuid"])
+                if (row["capture_normalization_version"], row["capture_format_version"]) != (1, 1):
+                    raise StorageError("unsupported_content_version")
+                candidate = self.load_content(row["content_id"])
+                fingerprint = fingerprint_snapshot(candidate)
+                if (row["capture_digest"] != fingerprint.sha256
+                        or row["capture_event_count"] != candidate.event_count
+                        or row["reported_count"] != candidate.event_count
+                        or row["capture_received_at_utc_us"] != row["received_at_utc_us"]):
+                    raise StorageError("invalid_sync_receipt")
+                received = row["received_at_utc_us"]
+                if reference is not None and received < reference:
+                    raise StorageError("observation_time_regressed")
+                reference = received
+                result.append(EligibleObservation(row["attempt_no"], row["observation_uuid"], received,
+                                                  row["content_id"], row["review_method"] == "operator", candidate))
+            return tuple(result)
 
     def last_accepted(self) -> dict | None:
         with self._read() as connection:

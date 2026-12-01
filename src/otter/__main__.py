@@ -1,4 +1,4 @@
-"""M2 CLI: one-shot ingestion and maintenance; stdout is redacted JSON."""
+"""One-shot operations; diagnostics are redacted, `events` explicitly exports private data."""
 
 import argparse
 import json
@@ -13,12 +13,14 @@ from provadis_m1.validation import MAX_RESPONSE_BYTES, parse_candidate_response
 from ._store_files import StorageError
 from .assessment import AssessmentPolicy
 from .backups import backup_store, check_store, restore_backup, verify_backup
+from .event_query import read_event_feed, read_sync_diagnostics
 from .ingestion import (
     FAILURE_REASONS, IngestionError, IngestionService, ObservationResult, PendingObservationError, REVIEW_REASONS,
 )
 from .m1_adapter import FetchOptions, M1Provider
 from .retention import prune_quarantine
 from .storage import Store, initialize_store, migrate_store
+from .synchronization import SynchronizationError, SynchronizationService
 
 CONFIG_REASONS = frozenset({
     "invalid_arguments", "invalid_assessment_policy", "invalid_review_arguments", "approval_flag_required",
@@ -27,6 +29,10 @@ CONFIG_REASONS = frozenset({
     "unsafe_state_directory", "database_and_profile_must_be_separate", "unsafe_state_parent",
 })
 STORAGE_REASONS = frozenset({
+    "invalid_source_diagnostics",
+    "sync_transaction_required", "invalid_event_identity_context", "invalid_event_identity", "invalid_event_state",
+    "invalid_event_history", "invalid_event_signature", "invalid_sync_state", "invalid_sync_receipt",
+    "unsupported_sync_policy", "invalid_observation_range", "observation_time_regressed",
     "storage_busy", "storage_constraint_failed", "storage_sql_failed", "storage_io_failed",
     "unsafe_store_file", "unsafe_store_directory", "store_directory_must_be_owned_and_private",
     "unrecognized_store_directory", "invalid_store_marker", "store_already_in_use",
@@ -63,15 +69,21 @@ class SafeParser(argparse.ArgumentParser):
 
 
 def parser() -> argparse.ArgumentParser:
-    cli = SafeParser(description="OTTER M2 validation and persistence (no calendar/deployment)")
+    cli = SafeParser(description="OTTER validation, persistence and event synchronization (no publishing/deployment)")
     commands = cli.add_subparsers(dest="command", required=True, parser_class=SafeParser)
     for name in ("init", "migrate", "status", "schema", "fetch", "import-json", "observation", "review", "recover",
-                 "backup", "verify-backup", "restore", "check", "prune-quarantine"):
+                 "backup", "verify-backup", "restore", "check", "prune-quarantine", "sync", "sync-status", "events"):
         command = commands.add_parser(name)
         command.add_argument("--directory", type=Path, default=Path(".otter-data"))
+        if name == "events":
+            command.description = "Read private calendar JSON (lecture titles and locations); do not attach it to public logs."
+        elif name == "sync-status":
+            command.description = "Read committed sync counts and fixed source diagnostics without changing the store."
         if name in {"fetch", "import-json"}:
             command.add_argument("--minimum-future-drop", type=int, default=5)
             command.add_argument("--future-drop-percent", type=int, default=30)
+        if name == "sync":
+            command.add_argument("--max-observations", type=int)
         if name == "fetch":
             command.add_argument("--state-dir", type=Path, default=Path(".otter-runtime/.m1-state"))
             command.add_argument("--credentials-file", type=Path)
@@ -159,6 +171,11 @@ def _preview(store: Store, service: IngestionService, observation_id: str) -> di
 
 
 def _execute(args) -> tuple[dict, int]:
+    # Read commands must never construct Store/IngestionService or take a writer lock.
+    if args.command == "sync-status":
+        return read_sync_diagnostics(args.directory).safe_summary(), 0
+    if args.command == "events":
+        return read_event_feed(args.directory).to_private_dict(), 0
     options = None
     policy = _policy(args) if args.command in {"fetch", "import-json"} else AssessmentPolicy()
     if args.command == "fetch":
@@ -187,6 +204,8 @@ def _execute(args) -> tuple[dict, int]:
     elif args.command == "prune-quarantine":
         return prune_quarantine(args.directory, older_than_days=args.older_than_days, apply=args.apply), 0
     with Store(args.directory) as store:
+        if args.command == "sync":
+            return SynchronizationService(store).sync(max_observations=args.max_observations).safe_summary(), 0
         service = IngestionService(store, policy=policy)
         if args.command == "fetch":
             provider = M1Provider(options, database_directory=store.directory)
@@ -222,6 +241,10 @@ def main(argv: list[str] | None = None) -> int:
     except StorageError as error:
         code = 9
         response.update(category="storage", reason=_fixed(error.reason, STORAGE_REASONS, "storage_failed"))
+    except SynchronizationError as error:
+        code = 11
+        response.update(category="synchronization", reason=_fixed(error.reason,
+            frozenset({"invalid_sync_limit", "sync_planning_failed", "synchronization_failed"}), "synchronization_failed"))
     except IngestionError as error:
         code = 10
         response.update(category="ingestion", reason=_fixed(str(error), INGESTION_REASONS, "ingestion_failed"))

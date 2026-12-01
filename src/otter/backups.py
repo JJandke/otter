@@ -35,6 +35,9 @@ def _inspect(connection: sqlite3.Connection) -> dict:
         if _schema_shape(connection) != _schema_shape(expected):
             raise StorageError("backup_schema_mismatch")
     _state_check(connection)
+    if version >= 4:
+        from .event_integrity import check_event_state
+        check_event_state(connection, full=True)
     if connection.execute("""SELECT 1 FROM fetch_attempt a JOIN snapshot_content c USING(content_id)
         WHERE a.reported_count IS NOT c.event_count LIMIT 1""").fetchone():
         raise StorageError("backup_observation_mismatch")
@@ -69,7 +72,13 @@ def _inspect(connection: sqlite3.Connection) -> dict:
         (state["last_accepted_attempt_no"],)).fetchone()
     successful = connection.execute("""SELECT received_at_utc_us FROM fetch_attempt
         WHERE origin='live' AND validated_at_utc_us IS NOT NULL ORDER BY attempt_no DESC LIMIT 1""").fetchone()
-    return {"schema_version": version, "stream_uuid": state["stream_uuid"],
+    event_report = {}
+    if version >= 4:
+        event_report = {f"{table}_count": connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+                        for table in ("calendar_event", "event_lifecycle", "event_signature",
+                                      "sync_observation", "event_observation", "event_change")}
+        event_report["sync_generation"] = connection.execute("SELECT generation FROM sync_state").fetchone()[0]
+    return {"schema_version": version, "stream_uuid": state["stream_uuid"], **event_report,
             "attempt_count": connection.execute("SELECT count(*) FROM fetch_attempt").fetchone()[0],
             "content_count": connection.execute("SELECT count(*) FROM snapshot_content").fetchone()[0],
             "event_row_count": connection.execute("SELECT count(*) FROM snapshot_event").fetchone()[0],

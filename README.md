@@ -2,19 +2,51 @@
 
 M1 provides legitimate browser authentication, persistent-session reuse and
 validation of the exact Provadis timetable API. M2 adds normalized observations,
-conservative snapshot assessment and recoverable SQLite persistence. Event
-synchronization, ICS generation, scheduling and deployment remain later milestones.
+conservative assessment and recoverable SQLite persistence. M3 now reconciles
+accepted live observations into retained event identities, changes and lifecycle
+state. ICS generation, publication, scheduling and deployment remain later work.
 
-**Status — 26 November 2026:** the owner reports increments A–F (Issues #4–#9)
-passed their tests on macOS and Ubuntu. Issue #10 adds the final composed tests
-and [M2 acceptance/operator guide](docs/m2-acceptance.md); verification of this
-increment on both hosts is still required. M1's long-duration authentication
-acceptance remains a separate gate; it is not inferred from storage tests.
+**M3 increment G — Issue #19:** A–F are accepted by the owner. Start with the
+[M3 acceptance and recovery guide](docs/m3-acceptance.md) for the complete test
+matrix, separate offline/Chromium/live gates, safe migration/restore workflow
+and exact operator commands. G's final macOS/Ubuntu and live acceptance remain
+pending; M3 is not yet declared accepted or merged. Schema stays **4**.
+
+The [event reader guide](docs/m3-event-query.md) defines the version-1 read-only
+M4 contract. `sync-status` contains counts and fixed codes; `events` explicitly
+exports private calendar JSON. Earlier increment guides retain their original
+preparation test counts and evidence; the G guide is the current evidence record.
+
+Fetching/reviewing records M2 evidence; it does not automatically sync. On a
+verified test/restored store, synchronization is explicit and writes event state:
+
+```sh
+./scripts/otter sync --directory .otter-data
+```
+
+Start with the synchronization guide's disposable-copy instructions before
+processing a private history store. No browser, credentials or another API GET
+is involved in `sync`.
+
+Read committed state without synchronizing, migrating, recovering or creating
+a store. These commands do not acquire/create the writer's application lock:
+
+```sh
+./scripts/otter sync-status --directory .otter-data
+./scripts/otter events --directory .otter-data
+```
+
+`sync-status` contains counts and fixed codes only. **`events` contains private
+lecture titles, times and locations; keep its output out of public reports.**
+Both use dedicated SQLite read-only snapshots and can see the previous committed
+generation during a writer transaction. The [synchronization guide](docs/m3-synchronization.md)
+documents the separate explicit write/replay workflow. M4 remains responsible for
+ICS formatting and publication.
 
 ## M2 operators start here
 
 Read [current commands, acceptance matrix and evidence](docs/m2-acceptance.md).
-Schema is version **3**. Existing stores require explicit migration if older;
+Current schema is version **4** (M2 used version 3). Existing stores require explicit migration if older;
 never initialize over missing/corrupt history. Backup/restore and explicit
 quarantine expiry are in the [recovery runbook](docs/m2-recovery.md).
 
