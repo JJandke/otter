@@ -6,11 +6,11 @@ conservative assessment and recoverable SQLite persistence. M3 now reconciles
 accepted live observations into retained event identities, changes and lifecycle
 state. ICS generation, publication, scheduling and deployment remain later work.
 
-**M3 increment E — Issue #17:** A–D are accepted by the owner. The
-[synchronization guide](docs/m3-synchronization.md) documents the explicit offline
-`sync` command, replay, atomic commits, limits and recovery. E's macOS/Ubuntu
-owner verification is pending; the M4 read interface and final M3 acceptance
-remain F/G. Schema stays **4**.
+**M3 increment F — Issue #18:** A–E are accepted by the owner. The
+[event reader guide](docs/m3-event-query.md) defines the version-1 read-only M4
+contract and counts-only `sync-status` diagnostics. `events` explicitly exports
+private calendar JSON. F's macOS/Ubuntu owner verification and G's final M3
+acceptance remain pending. Schema stays **4**.
 
 Fetching/reviewing records M2 evidence; it does not automatically sync. On a
 verified test/restored store, synchronization is explicit and writes event state:
@@ -22,6 +22,21 @@ verified test/restored store, synchronization is explicit and writes event state
 Start with the synchronization guide's disposable-copy instructions before
 processing a private history store. No browser, credentials or another API GET
 is involved in `sync`.
+
+Read committed state without synchronizing, migrating, recovering or creating
+a store. These commands do not acquire/create the writer's application lock:
+
+```sh
+./scripts/otter sync-status --directory .otter-data
+./scripts/otter events --directory .otter-data
+```
+
+`sync-status` contains counts and fixed codes only. **`events` contains private
+lecture titles, times and locations; keep its output out of public reports.**
+Both use dedicated SQLite read-only snapshots and can see the previous committed
+generation during a writer transaction. The [synchronization guide](docs/m3-synchronization.md)
+documents the separate explicit write/replay workflow. M4 remains responsible for
+ICS formatting and publication.
 
 ## M2 operators start here
 

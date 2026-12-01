@@ -1,4 +1,4 @@
-"""One-shot ingestion, synchronization and maintenance; stdout is redacted JSON."""
+"""One-shot operations; diagnostics are redacted, `events` explicitly exports private data."""
 
 import argparse
 import json
@@ -13,6 +13,7 @@ from provadis_m1.validation import MAX_RESPONSE_BYTES, parse_candidate_response
 from ._store_files import StorageError
 from .assessment import AssessmentPolicy
 from .backups import backup_store, check_store, restore_backup, verify_backup
+from .event_query import read_event_feed, read_sync_diagnostics
 from .ingestion import (
     FAILURE_REASONS, IngestionError, IngestionService, ObservationResult, PendingObservationError, REVIEW_REASONS,
 )
@@ -28,6 +29,7 @@ CONFIG_REASONS = frozenset({
     "unsafe_state_directory", "database_and_profile_must_be_separate", "unsafe_state_parent",
 })
 STORAGE_REASONS = frozenset({
+    "invalid_source_diagnostics",
     "sync_transaction_required", "invalid_event_identity_context", "invalid_event_identity", "invalid_event_state",
     "invalid_event_history", "invalid_event_signature", "invalid_sync_state", "invalid_sync_receipt",
     "unsupported_sync_policy", "invalid_observation_range", "observation_time_regressed",
@@ -70,9 +72,13 @@ def parser() -> argparse.ArgumentParser:
     cli = SafeParser(description="OTTER validation, persistence and event synchronization (no publishing/deployment)")
     commands = cli.add_subparsers(dest="command", required=True, parser_class=SafeParser)
     for name in ("init", "migrate", "status", "schema", "fetch", "import-json", "observation", "review", "recover",
-                 "backup", "verify-backup", "restore", "check", "prune-quarantine", "sync"):
+                 "backup", "verify-backup", "restore", "check", "prune-quarantine", "sync", "sync-status", "events"):
         command = commands.add_parser(name)
         command.add_argument("--directory", type=Path, default=Path(".otter-data"))
+        if name == "events":
+            command.description = "Read private calendar JSON (lecture titles and locations); do not attach it to public logs."
+        elif name == "sync-status":
+            command.description = "Read committed sync counts and fixed source diagnostics without changing the store."
         if name in {"fetch", "import-json"}:
             command.add_argument("--minimum-future-drop", type=int, default=5)
             command.add_argument("--future-drop-percent", type=int, default=30)
@@ -165,6 +171,11 @@ def _preview(store: Store, service: IngestionService, observation_id: str) -> di
 
 
 def _execute(args) -> tuple[dict, int]:
+    # Read commands must never construct Store/IngestionService or take a writer lock.
+    if args.command == "sync-status":
+        return read_sync_diagnostics(args.directory).safe_summary(), 0
+    if args.command == "events":
+        return read_event_feed(args.directory).to_private_dict(), 0
     options = None
     policy = _policy(args) if args.command in {"fetch", "import-json"} else AssessmentPolicy()
     if args.command == "fetch":
