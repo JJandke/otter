@@ -6,11 +6,16 @@ conservative assessment and recoverable SQLite persistence. M3 now reconciles
 accepted live observations into retained event identities, changes and lifecycle
 state. ICS generation, publication, scheduling and deployment remain later work.
 
-**M3 increment F — Issue #18:** A–E are accepted by the owner. The
-[event reader guide](docs/m3-event-query.md) defines the version-1 read-only M4
-contract and counts-only `sync-status` diagnostics. `events` explicitly exports
-private calendar JSON. F's macOS/Ubuntu owner verification and G's final M3
-acceptance remain pending. Schema stays **4**.
+**M3 increment G — Issue #19:** A–F are accepted by the owner. Start with the
+[M3 acceptance and recovery guide](docs/m3-acceptance.md) for the complete test
+matrix, separate offline/Chromium/live gates, safe migration/restore workflow
+and exact operator commands. G's final macOS/Ubuntu and live acceptance remain
+pending; M3 is not yet declared accepted or merged. Schema stays **4**.
+
+The [event reader guide](docs/m3-event-query.md) defines the version-1 read-only
+M4 contract. `sync-status` contains counts and fixed codes; `events` explicitly
+exports private calendar JSON. Earlier increment guides retain their original
+preparation test counts and evidence; the G guide is the current evidence record.
 
 Fetching/reviewing records M2 evidence; it does not automatically sync. On a
 verified test/restored store, synchronization is explicit and writes event state:
