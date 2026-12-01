@@ -171,9 +171,12 @@ class Store:
             self.directory = checked_directory(directory)
             connection = connect(self.directory / DATABASE)  # mode=rw never creates.
             try:
+                # All startup checks see one committed snapshot while another writer runs.
+                connection.execute("BEGIN")
                 integrity_check(connection)
                 migrations.check_schema(connection)
                 _state_check(connection)
+                connection.execute("ROLLBACK")  # Read-only startup snapshot.
             except BaseException:
                 connection.close()
                 raise

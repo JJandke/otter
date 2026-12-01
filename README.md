@@ -2,14 +2,26 @@
 
 M1 provides legitimate browser authentication, persistent-session reuse and
 validation of the exact Provadis timetable API. M2 adds normalized observations,
-conservative snapshot assessment and recoverable SQLite persistence. Event
-synchronization, ICS generation, scheduling and deployment remain later milestones.
+conservative assessment and recoverable SQLite persistence. M3 now reconciles
+accepted live observations into retained event identities, changes and lifecycle
+state. ICS generation, publication, scheduling and deployment remain later work.
 
-**M3 increment A — Issue #13:** M1 and M2 are accepted by the owner.
-The [M3 foundation guide](docs/m3-foundation.md) documents schema **4**, stable
-identity allocation, verified observation reads and upgrade/rollback commands.
-Matching and synchronization are still later increments. This increment's
-macOS/Ubuntu owner verification is pending.
+**M3 increment E — Issue #17:** A–D are accepted by the owner. The
+[synchronization guide](docs/m3-synchronization.md) documents the explicit offline
+`sync` command, replay, atomic commits, limits and recovery. E's macOS/Ubuntu
+owner verification is pending; the M4 read interface and final M3 acceptance
+remain F/G. Schema stays **4**.
+
+Fetching/reviewing records M2 evidence; it does not automatically sync. On a
+verified test/restored store, synchronization is explicit and writes event state:
+
+```sh
+./scripts/otter sync --directory .otter-data
+```
+
+Start with the synchronization guide's disposable-copy instructions before
+processing a private history store. No browser, credentials or another API GET
+is involved in `sync`.
 
 ## M2 operators start here
 
