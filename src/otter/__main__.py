@@ -13,7 +13,10 @@ from provadis_m1.validation import MAX_RESPONSE_BYTES, parse_candidate_response
 from ._store_files import StorageError
 from .assessment import AssessmentPolicy
 from .backups import backup_store, check_store, restore_backup, verify_backup
+from .calendar_export import CalendarExportError, EXPORT_REASONS, calendar_file_status, export_calendar
+from .calendar_projection import CalendarProjectionError
 from .event_query import read_event_feed, read_sync_diagnostics
+from .icalendar_output import CalendarSerializationError
 from .ingestion import (
     FAILURE_REASONS, IngestionError, IngestionService, ObservationResult, PendingObservationError, REVIEW_REASONS,
 )
@@ -69,8 +72,17 @@ class SafeParser(argparse.ArgumentParser):
 
 
 def parser() -> argparse.ArgumentParser:
-    cli = SafeParser(description="OTTER validation, persistence and event synchronization (no publishing/deployment)")
+    cli = SafeParser(description="OTTER validation, synchronization and local ICS export (no deployment)")
     commands = cli.add_subparsers(dest="command", required=True, parser_class=SafeParser)
+    command = commands.add_parser("ics-export")
+    command.add_argument("--directory", type=Path, default=Path(".otter-data"))
+    command.add_argument("--output", type=Path, required=True)
+    command.add_argument("--expected-generation", type=int)
+    for name in ("ics-validate", "ics-inspect"):
+        command = commands.add_parser(name)
+        command.add_argument("file", type=Path)
+        if name == "ics-validate":
+            command.add_argument("--allow-empty", action="store_true")
     for name in ("init", "migrate", "status", "schema", "fetch", "import-json", "observation", "review", "recover",
                  "backup", "verify-backup", "restore", "check", "prune-quarantine", "sync", "sync-status", "events"):
         command = commands.add_parser(name)
@@ -172,6 +184,12 @@ def _preview(store: Store, service: IngestionService, observation_id: str) -> di
 
 def _execute(args) -> tuple[dict, int]:
     # Read commands must never construct Store/IngestionService or take a writer lock.
+    if args.command == "ics-export":
+        return export_calendar(args.directory, args.output, expected_generation=args.expected_generation).safe_summary(), 0
+    if args.command in {"ics-validate", "ics-inspect"}:
+        inspect = args.command == "ics-inspect"
+        return calendar_file_status(args.file, allow_empty=inspect or args.allow_empty,
+                                    inspect=inspect), 0
     if args.command == "sync-status":
         return read_sync_diagnostics(args.directory).safe_summary(), 0
     if args.command == "events":
@@ -232,8 +250,29 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args = parser().parse_args(argv)
         response["command"] = args.command
+        if args.command == "ics-export":
+            response["result"] = {"published": False, "changed": False}
         result, code = _execute(args)
         response.update(result=result, ok=code == 0)
+    except CalendarExportError as error:
+        code = 12
+        response.update(category="calendar_export", reason=_fixed(error.reason, EXPORT_REASONS, "calendar_export_failed"))
+        if error.result is not None:
+            response["result"] = error.result.safe_summary()
+    except CalendarProjectionError as error:
+        code = 12
+        response.update(category="calendar_projection", reason=_fixed(error.reason, frozenset({
+            "invalid_calendar_history", "invalid_calendar_time", "fractional_calendar_time", "invalid_calendar_text",
+            "calendar_sequence_overflow", "invalid_expected_generation", "calendar_not_initialized",
+            "calendar_sync_pending", "calendar_generation_mismatch"}), "calendar_projection_failed"))
+    except CalendarSerializationError as error:
+        code = 12
+        response.update(category="calendar_validation", reason=_fixed(error.reason, frozenset({
+            "invalid_calendar_input", "invalid_calendar_event", "duplicate_calendar_uid", "invalid_calendar_wire",
+            "invalid_calendar_structure", "invalid_calendar_properties", "invalid_calendar_value",
+            "calendar_empty_requires_opt_in", "calendar_content_mismatch", "calendar_parse_failed",
+            "calendar_serialization_failed", "unsupported_calendar_contract", "invalid_calendar_order",
+            "invalid_calendar_time", "invalid_calendar_text"}), "calendar_validation_failed"))
     except PendingObservationError as error:
         code = 9
         response.update(category="storage", reason="observation_write_pending",
