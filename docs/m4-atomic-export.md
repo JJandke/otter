@@ -175,6 +175,28 @@ physical directory, not by weakening the checks.
 
 ## Offline CLI examples
 
+`store_dir` is the **existing data directory containing `otter.sqlite3`**, not a
+code checkout or the database filename. It can belong to another checkout: run
+the current M4 `scripts/otter` and pass, for example, the physical path to the
+M2 checkout's `.otter-data`. The M3 checkout need not contain a persistent store.
+Automated M3 tests use disposable stores and remove them when tests finish; a
+passing test suite does not initialize `.otter-data` in any checkout.
+
+For an older store the setup order is **migrate if required → check synchronization
+status → fetch if needed → sync → export**. Migration upgrades schema and preserves
+observations; it does not initialize M3's feed. Retained eligible accepted-live
+receipts may initialize it on `sync` without another fetch. Imports, receipt-less
+legacy observations and missing/held/failed evidence are not interchangeable with
+eligible receipts. Use `sync-status` to inspect initialization, generation, backlog
+and source diagnostics rather than guessing why a particular store has no feed.
+
+The owner's manual test reported `schema_migration_required`, then after migration
+`calendar_not_initialized`, then success after fresh fetch and sync. Both failures
+reported no publication. The cause of insufficient old observations was not
+established. Issue #25 adds a disposable upgrade journey that also checks actual
+last-good bytes, inode, modification time and permissions at each rejected export;
+this is stronger evidence than the JSON flags alone.
+
 Use an existing ready synchronized store; replace the example source path.
 Create the output directory only if absent, separately from any store:
 

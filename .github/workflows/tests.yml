@@ -1,4 +1,4 @@
-name: M1 M2 and M3 locked environment and acceptance
+name: M1 to M4 locked environment and tests
 on: [push, pull_request]
 permissions:
   contents: read
@@ -18,10 +18,10 @@ jobs:
           version: '0.13.9'
           enable-cache: false
       - name: Install the locked Python environment
-        run: uv sync --locked --no-build
+        run: uv sync --locked --no-build --group test
       - name: Record Python and linked SQLite versions
         run: .venv/bin/python -c 'import sys, sqlite3; print(sys.version); print("SQLite", sqlite3.sqlite_version)'
-      - name: M1 and M2 regressions plus M3 acceptance (synthetic data, no portal access)
+      - name: M1 to M4 regressions (synthetic data, no portal access)
         env:
           PYTHONPATH: src
           OTTER_BROWSER_TESTS: '0'
