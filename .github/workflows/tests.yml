@@ -20,7 +20,12 @@ jobs:
       - name: Install the locked Python environment
         run: uv sync --locked --no-build --group test
       - name: Record Python and linked SQLite versions
-        run: .venv/bin/python -c 'import sys, sqlite3; print(sys.version); print("SQLite", sqlite3.sqlite_version)'
+        run: .venv/bin/python -c 'import sys, sqlite3, importlib.metadata as m; print(sys.version); print("SQLite", sqlite3.sqlite_version); print("icalendar", m.version("icalendar")); print("vobject", m.version("vobject")); print("Playwright", m.version("playwright"))'
+      - name: Finite M4 acceptance (disposable data, no portal access)
+        env:
+          PYTHONPATH: src
+          OTTER_BROWSER_TESTS: '0'
+        run: .venv/bin/python scripts/check_m4_acceptance.py
       - name: M1 to M4 regressions (synthetic data, no portal access)
         env:
           PYTHONPATH: src

@@ -123,6 +123,7 @@ in the runbook. Do not mix runtimes within a measured series.
 ## Offline checks and browser fixtures
 
 ```sh
+uv sync --locked --no-build --group test --python .venv/bin/python
 PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
 OTTER_BROWSER_TESTS=1 PYTHONPATH=src .venv/bin/python -m unittest discover \
   -s tests -p test_auth_browser.py -v
@@ -151,3 +152,21 @@ Application exits: 0 validated snapshot; 2 authentication; 3 network;
 4 invalid response; 5 inconclusive empty timetable; 6 configuration;
 7 upstream service; 8 navigation/bootstrap; 130 interrupted.
 Runner exits are separately documented in the acceptance runbook.
+
+## Local ICS calendar (M4)
+
+`scripts/otter ics-export --directory <store_dir> --output <calendar.ics>` exports
+an existing initialized, fully synchronized M3 store without browser or network
+access. `store_dir` is the directory containing `otter.sqlite3`, independently of
+the checkout holding it. Use a separate existing owner-owned 0700 output directory;
+generated files are 0600. Validate with `scripts/otter ics-validate <calendar.ics>`
+(add `--allow-empty` for the documented empty exception), or obtain safe counts,
+digest and time extent with `scripts/otter ics-inspect <calendar.ics>`.
+
+See [M4 acceptance and operator guide](docs/m4-acceptance.md) for upgrade/setup,
+generation pinning, last-good-file recovery, Mac/Ubuntu gates and acceptance
+criteria. The finite offline acceptance entry point is
+`PYTHONPATH=src .venv/bin/python scripts/check_m4_acceptance.py` with the locked test
+group installed. It uses disposable synthetic stores and does not fetch university
+data. HTTPS hosting, periodic orchestration and subscription refresh checks belong
+to M5; M4 does not control calendar-client refresh intervals.
