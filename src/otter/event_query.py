@@ -1,4 +1,4 @@
-"""Version-1 private calendar contract and diagnostics over committed SQLite state.
+"""Read-only M3 contracts and additive M4 projection over committed SQLite state.
 
 Each public read opens/closes its own mode=ro connection and one transaction.
 It never uses Store's writer connection, application lock or synchronizer.
@@ -15,6 +15,10 @@ from . import migrations
 from ._store_files import (
     BUSY_MS, DATABASE, StorageError, checked_directory, integrity_check, private_file,
     storage_errors,
+)
+from .calendar_projection import (
+    CalendarExportEvent, CalendarProjectionError, EventChange, PublicationContext,
+    project_calendar_event,
 )
 from .event_integrity import check_event_state
 from .event_models import canonical_uuid
@@ -74,6 +78,23 @@ class EventFeed:
 
     def to_private_dict(self) -> dict:
         return {**self.safe_summary(), "events": [event.to_private_dict() for event in self.events]}
+
+
+@dataclass(frozen=True, slots=True)
+class ICSExportFeed:
+    """Ready, caught-up projection from one snapshot; no live-health guarantee."""
+
+    events: tuple[CalendarExportEvent, ...] = field(repr=False)
+    generation: int
+    contract_version: int = field(default=1, init=False)
+    projection_version: int = field(default=1, init=False)
+
+    def safe_summary(self) -> dict:
+        return {"contract_version": self.contract_version,
+                "projection_version": self.projection_version,
+                "generation": self.generation, "initialized": True, "caught_up": True,
+                "pending_eligible_observations": 0, "publishable_event_count": len(self.events),
+                "empty": not self.events}
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,6 +234,61 @@ def read_event_feed(directory: Path) -> EventFeed:
             FROM calendar_event e JOIN event_lifecycle l USING(event_id) WHERE l.status!='removed'
             ORDER BY e.start_utc_us,e.end_utc_us,e.calendar_uid"""))
         return EventFeed(events, state["generation"], state["generation"] > 0, pending)
+
+
+def read_ics_export_feed(directory: Path, *, expected_generation: int | None = None) -> ICSExportFeed:
+    """Additive M4 contract: current events and revision history in ONE snapshot.
+
+    Never calls Store, synchronization, a browser or another public query. The
+    v1 event/diagnostic contracts are unchanged. No schema/write/repair is added.
+    An initialized, caught-up zero-event generation is valid input for M4's
+    explicitly approved empty-feed profile; missing evidence/backlog is not.
+    """
+    if expected_generation is not None and (
+            type(expected_generation) is not int or expected_generation < 1):
+        raise CalendarProjectionError("invalid_expected_generation")
+    try:
+        with _read_snapshot(directory) as db:
+            return _ics_export_snapshot(db, expected_generation)
+    except RecursionError:
+        # The existing M3 integrity reader runs before our pure decoder. Keep
+        # pathological JSON failures fixed/safe without changing the v1 reader.
+        raise CalendarProjectionError("invalid_calendar_history") from None
+
+
+def _ics_export_snapshot(db, expected_generation: int | None) -> ICSExportFeed:
+    state, pending = _state_and_pending(db)
+    if state["generation"] == 0:
+        raise CalendarProjectionError("calendar_not_initialized")
+    if pending:
+        raise CalendarProjectionError("calendar_sync_pending")
+    if expected_generation is not None and expected_generation != state["generation"]:
+        raise CalendarProjectionError("calendar_generation_mismatch")
+    # Two ordered bulk reads share this transaction; no per-history-row SQL.
+    history = {}
+    for row in db.execute("""SELECT c.*,s.received_at_utc_us FROM event_change c
+        JOIN sync_observation s USING(attempt_no) ORDER BY c.event_id,c.attempt_no,c.kind"""):
+        history.setdefault(row["event_id"], []).append(EventChange(
+            row["attempt_no"], row["received_at_utc_us"], row["kind"],
+            row["before_json"], row["after_json"]))
+    events = []
+    for row in db.execute("""SELECT e.*,l.status,l.absence_count,l.last_applied_attempt_no,
+        s.received_at_utc_us AS last_applied_utc_us FROM calendar_event e
+        JOIN event_lifecycle l USING(event_id)
+        JOIN sync_observation s ON s.attempt_no=l.last_applied_attempt_no
+        ORDER BY e.start_utc_us,e.end_utc_us,e.calendar_uid"""):
+        current = {"title": row["source_title"], **{name: row[name] for name in (
+            "start_utc_us", "end_utc_us", "start_offset_seconds", "end_offset_seconds",
+            "building", "room", "status", "absence_count", "revision")}}
+        context = PublicationContext(row["calendar_uid"], json.dumps(current, ensure_ascii=False),
+            row["first_attempt_no"], row["first_seen_utc_us"], row["last_applied_attempt_no"],
+            row["last_applied_utc_us"], row["last_modified_utc_us"])
+        projected = project_calendar_event(context, tuple(history.pop(row["event_id"], ())))
+        if projected is not None:
+            events.append(projected)
+    if history:
+        raise CalendarProjectionError("invalid_calendar_history")
+    return ICSExportFeed(tuple(events), state["generation"])
 
 
 def _latest_live_status(db) -> LiveObservationStatus | None:
