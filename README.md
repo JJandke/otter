@@ -1,19 +1,25 @@
 # OTTER — Organised Timetable Translation and Event Retrieval
 
-M1 provides legitimate browser authentication, persistent-session reuse and
-validation of the exact Provadis timetable API. M2 adds normalized observations,
-conservative assessment and recoverable SQLite persistence. M3 now reconciles
-accepted live observations into retained event identities, changes and lifecycle
-state. ICS generation, publication, scheduling and deployment remain later work.
+M1-M4 are accepted: browser authentication and source retrieval, conservative
+validation and SQLite persistence, retained event identities/lifecycle, and
+deterministic local ICS export. Current schema stays **4**.
 
-**M3 increment G — Issue #19:** A–F are accepted by the owner. Start with the
-[M3 acceptance and recovery guide](docs/m3-acceptance.md) for the complete test
-matrix, separate offline/Chromium/live gates, safe migration/restore workflow
-and exact operator commands. G's final macOS/Ubuntu and live acceptance remain
-pending; M3 is not yet declared accepted or merged. Schema stays **4**.
+**M5 increment A — Issue #27:** the architecture and revised dark website
+design B are approved. This increment records the audited deployment/route
+contract and the actual Issue sequence. It installs no service, scheduler,
+Nginx configuration or frontend. Production cutover still requires Gate 3.
+
+Start with the [M5 deployment contract](docs/m5-deployment.md),
+[approved website requirements](docs/m5-website.md) and
+[Issue/dependency map](docs/m5-issues.md). The accepted
+[M4 acceptance/operator guide](docs/m4-acceptance.md) remains the reference for
+the implemented local exporter; the [M3 guide](docs/m3-acceptance.md) retains
+its authentication/synchronization and recovery test instructions. Historical
+increment guides preserve their original delivery-time evidence; they do not
+override the owner's later M1-M4 acceptance or the current M5 approval record.
 
 The [event reader guide](docs/m3-event-query.md) defines the version-1 read-only
-M4 contract. `sync-status` contains counts and fixed codes; `events` explicitly
+contract consumed by M4. `sync-status` contains counts and fixed codes; `events` explicitly
 exports private calendar JSON. Earlier increment guides retain their original
 preparation test counts and evidence; the G guide is the current evidence record.
 
@@ -40,8 +46,7 @@ a store. These commands do not acquire/create the writer's application lock:
 lecture titles, times and locations; keep its output out of public reports.**
 Both use dedicated SQLite read-only snapshots and can see the previous committed
 generation during a writer transaction. The [synchronization guide](docs/m3-synchronization.md)
-documents the separate explicit write/replay workflow. M4 remains responsible for
-ICS formatting and publication.
+documents the separate explicit write/replay workflow. M4 provides local ICS formatting/export; M5 adds controlled HTTPS publication.
 
 ## M2 operators start here
 
