@@ -38,10 +38,12 @@ for the completed approved website and required backend operations work.
 
 ## Current increment and owner workflow
 
-First delivery: #27, documentation/policy only. It records the approved
-audit, route/seed/rollback contract, website requirements and Issue mapping.
-It deploys nothing, installs nothing, changes no schema or runtime code, and
-does not initialize/fetch/migrate/synchronize an existing store.
+Issue #27 is accepted by the owner. Current delivery: #28, release bundles and
+explicit staging-only environment/layout/install/check tooling. Ordinary patch
+application and offline tests create no account or deployment paths. The owner
+must separately run the documented Ubuntu staging commands to establish actual
+service-user permissions and sandboxed browser evidence. No production service,
+route, certificate, credential or database is created or activated.
 
 For each implementation increment, deliver a git-apply-compatible patch with
 exact base/prerequisite changes, real Issue references, Conventional Commit
