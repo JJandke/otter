@@ -239,6 +239,8 @@ def run_pipeline(options, *, reconcile_only=False):
                                   decline_passkey=options.decline_passkey), database_directory=store.directory)
             observation = IngestionService(store).fetch(provider)
             report["attempt_no"] = observation.attempt_no
+            report["source_evidence"] = {key: value for key, value in provider.evidence.items()
+                if key in {"credential_attempted", "credential_submission_observed"} and type(value) is bool}
             if (observation.status != "accepted" or observation.origin != "live"
                     or observation.eligible_for_sync is not True or observation.reviewed
                     or observation.attempt_no <= before or store.latest_attempt_no() != observation.attempt_no

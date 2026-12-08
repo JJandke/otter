@@ -1,0 +1,49 @@
+[Unit]
+Description=OTTER staging @DESCRIPTION@
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/opt/otter-staging /etc/otter-staging /var/lib/otter-staging /srv/otter-staging/public
+
+[Service]
+Type=oneshot
+User=otter-staging
+Group=otter-staging
+WorkingDirectory=/var/lib/otter-staging
+Environment=HOME=/var/lib/otter-staging
+Environment=TMPDIR=/var/lib/otter-staging/tmp
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+Environment=LANG=C.UTF-8
+Environment=PYTHONNOUSERSITE=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/otter-staging/browsers/playwright-1.62.0
+Environment=PLAYWRIGHT_SKIP_BROWSER_GC=1
+UnsetEnvironment=DEBUG PWDEBUG SSLKEYLOGFILE PYTHONPATH PYTHONHOME LD_PRELOAD
+ExecStart=/opt/otter-staging/releases/@RELEASE@/.venv/bin/python -I /opt/otter-staging/releases/@RELEASE@/scripts/m5_service_job.py @MODE@
+UMask=0077
+TimeoutStartSec=@START_TIMEOUT@
+TimeoutStopSec=@STOP_TIMEOUT@
+KillMode=control-group
+KillSignal=SIGTERM
+FinalKillSignal=SIGKILL
+SendSIGKILL=yes
+Restart=no
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+ReadWritePaths=/var/lib/otter-staging /srv/otter-staging/public
+MemoryMax=2G
+TasksMax=512
+Nice=10
+StandardOutput=journal
+StandardError=null
+SyslogIdentifier=otter-staging-@MODE@

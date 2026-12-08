@@ -1,0 +1,13 @@
+[Unit]
+Description=OTTER staging hourly timetable retrieval
+
+[Timer]
+Unit=otter-staging-update.service
+OnCalendar=*-*-* *:00:00 UTC
+OnBootSec=2min
+Persistent=yes
+AccuracySec=1s
+RandomizedDelaySec=60s
+
+[Install]
+WantedBy=timers.target

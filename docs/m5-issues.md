@@ -38,12 +38,12 @@ for the completed approved website and required backend operations work.
 
 ## Current increment and owner workflow
 
-Issues #27 and #28 are accepted by the owner. Current delivery: #29, the finite
-receipt/generation-gated pipeline, atomic public copy and crash reconciliation.
-Ordinary patch application and offline tests create no deployment paths or
-accounts. Separate owner Ubuntu acceptance exercises a fresh release and an
-isolated synthetic publication with the real service/web accounts. No production
-service, route, certificate, credential or database is created or activated.
+Issues #27–#29 are accepted by the owner. Current delivery: #30, staging systemd
+templates, guarded installation/control and job/hardening acceptance procedures.
+Ordinary patch application/offline tests activate nothing. Owner Ubuntu checks
+must establish real live hourly operation and isolated-host reboot recovery;
+installation or queued starts alone are not acceptance. No production service,
+route, certificate, credential or database is created or activated.
 
 For each implementation increment, deliver a git-apply-compatible patch with
 exact base/prerequisite changes, real Issue references, Conventional Commit
