@@ -1,6 +1,7 @@
 """One-shot operations; diagnostics are redacted, `events` explicitly exports private data."""
 
 import argparse
+import grp
 import json
 import os
 import stat
@@ -23,6 +24,7 @@ from .ingestion import (
 from .m1_adapter import FetchOptions, M1Provider
 from .retention import prune_quarantine
 from .storage import Store, initialize_store, migrate_store
+from .pipeline import PipelineOptions, run_pipeline
 from .synchronization import SynchronizationError, SynchronizationService
 
 CONFIG_REASONS = frozenset({
@@ -72,8 +74,18 @@ class SafeParser(argparse.ArgumentParser):
 
 
 def parser() -> argparse.ArgumentParser:
-    cli = SafeParser(description="OTTER validation, synchronization and local ICS export (no deployment)")
+    cli = SafeParser(description="OTTER validation, synchronization, ICS export and finite staging pipeline")
     commands = cli.add_subparsers(dest="command", required=True, parser_class=SafeParser)
+    command = commands.add_parser("pipeline")
+    command.add_argument("--directory", type=Path, required=True)
+    command.add_argument("--state-dir", type=Path, required=True)
+    command.add_argument("--private-output", type=Path, required=True)
+    command.add_argument("--public-directory", type=Path, required=True)
+    command.add_argument("--control-directory", type=Path, required=True)
+    command.add_argument("--public-group", required=True)
+    command.add_argument("--credentials-file", type=Path)
+    command.add_argument("--decline-passkey", action="store_true")
+    command.add_argument("--reconcile-only", action="store_true")
     command = commands.add_parser("ics-export")
     command.add_argument("--directory", type=Path, default=Path(".otter-data"))
     command.add_argument("--output", type=Path, required=True)
@@ -183,6 +195,15 @@ def _preview(store: Store, service: IngestionService, observation_id: str) -> di
 
 
 def _execute(args) -> tuple[dict, int]:
+    if args.command == "pipeline":
+        try:
+            gid = grp.getgrnam(args.public_group).gr_gid
+        except KeyError:
+            raise ConfigurationError("invalid_arguments") from None
+        result = run_pipeline(PipelineOptions(args.directory, args.state_dir, args.private_output,
+            args.public_directory, args.control_directory, gid, args.credentials_file, args.decline_passkey),
+            reconcile_only=args.reconcile_only)
+        return result, 0 if result["ok"] else 130 if result.get("reason") == "pipeline_interrupted" else 13
     # Read commands must never construct Store/IngestionService or take a writer lock.
     if args.command == "ics-export":
         return export_calendar(args.directory, args.output, expected_generation=args.expected_generation).safe_summary(), 0

@@ -4,13 +4,13 @@ M1-M4 are accepted: browser authentication and source retrieval, conservative
 validation and SQLite persistence, retained event identities/lifecycle, and
 deterministic local ICS export. Current schema stays **4**.
 
-**M5 increment B — Issue #28:** #27 is accepted. The architecture and revised
-dark website design B are approved. The [environment guide](docs/m5-environment.md)
-adds reviewed-source release bundles and explicit staging-only account/layout,
-final-path installation and service-account verification commands. Nothing is
-installed by applying the patch or running ordinary offline tests. No service,
-scheduler, Nginx configuration or frontend is added; production cutover still
-requires Gate 3.
+**M5 increment C — Issue #29:** #27 and #28 are accepted. The architecture and
+revised dark website design B are approved. The [pipeline guide](docs/m5-pipeline.md)
+adds one finite, locked acquisition/ingestion/sync/export run and validated atomic
+public copy, with crash reconciliation and unchanged-byte preservation. The
+[environment guide](docs/m5-environment.md) remains the staging provisioning
+reference. Applying the patch activates no service, scheduler, Nginx route or
+frontend; production cutover still requires Gate 3.
 
 Start with the [M5 deployment contract](docs/m5-deployment.md),
 [approved website requirements](docs/m5-website.md) and

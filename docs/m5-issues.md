@@ -38,12 +38,12 @@ for the completed approved website and required backend operations work.
 
 ## Current increment and owner workflow
 
-Issue #27 is accepted by the owner. Current delivery: #28, release bundles and
-explicit staging-only environment/layout/install/check tooling. Ordinary patch
-application and offline tests create no account or deployment paths. The owner
-must separately run the documented Ubuntu staging commands to establish actual
-service-user permissions and sandboxed browser evidence. No production service,
-route, certificate, credential or database is created or activated.
+Issues #27 and #28 are accepted by the owner. Current delivery: #29, the finite
+receipt/generation-gated pipeline, atomic public copy and crash reconciliation.
+Ordinary patch application and offline tests create no deployment paths or
+accounts. Separate owner Ubuntu acceptance exercises a fresh release and an
+isolated synthetic publication with the real service/web accounts. No production
+service, route, certificate, credential or database is created or activated.
 
 For each implementation increment, deliver a git-apply-compatible patch with
 exact base/prerequisite changes, real Issue references, Conventional Commit

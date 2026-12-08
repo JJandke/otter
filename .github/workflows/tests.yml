@@ -1,4 +1,4 @@
-name: M1 to M4 locked environment and tests
+name: M1 to M5 locked environment and tests
 on: [push, pull_request]
 permissions:
   contents: read
@@ -26,7 +26,12 @@ jobs:
           PYTHONPATH: src
           OTTER_BROWSER_TESTS: '0'
         run: .venv/bin/python scripts/check_m4_acceptance.py
-      - name: M1 to M4 regressions (synthetic data, no portal access)
+      - name: Finite M5 pipeline acceptance (synthetic acquisition, no portal access)
+        env:
+          PYTHONPATH: src
+          OTTER_BROWSER_TESTS: '0'
+        run: .venv/bin/python scripts/check_m5_pipeline.py
+      - name: M1 to M5 regressions (synthetic data, no portal access)
         env:
           PYTHONPATH: src
           OTTER_BROWSER_TESTS: '0'
