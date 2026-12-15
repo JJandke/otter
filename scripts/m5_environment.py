@@ -5,7 +5,7 @@ systemd, Nginx, certificate, production activation or automatic OS package insta
 """
 
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import fcntl
 import grp
 import hashlib
@@ -30,6 +30,7 @@ MAX_FILE = 8 * 1024 * 1024
 MANIFEST = "OTTER_RELEASE.json"
 MARKER = ".otter-layout-v1.json"
 RECEIPT = ".otter-install-v1.json"
+READY = ".otter-ready-v1.json"
 ROOT_UID = 0
 BAD_PARTS = {".git", ".venv", "__pycache__", "profile", "profiles", ".auth",
              ".otter-data", ".otter-runtime", ".otter-backups", ".m1-state",
@@ -437,6 +438,93 @@ def audit_code_tree(root, allowed_prefix):
                 fail("runtime_is_writable_or_special")
 
 
+def normalize_generated_uv_lock(target):
+    """Narrow uv's empty flock inode while this NEW release is still private.
+
+    uv 0.13.9 explicitly creates .venv/.lock with mode 0666. Keep the inode;
+    never unlink, truncate, create a missing lock, or repair an existing release.
+    This is not an exception to the final read-only audit.
+    """
+    try:
+        physical(target)
+        with ExitStack() as stack:
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+            parent = os.open(target, flags)
+            stack.callback(os.close, parent)
+            owner = os.fstat(parent)
+            if owner.st_uid != ROOT_UID or stat.S_IMODE(owner.st_mode) != 0o700:
+                fail("uv_lock_requires_private_new_release")
+            venv = os.open(".venv", flags, dir_fd=parent)
+            stack.callback(os.close, venv)
+            info = os.fstat(venv)
+            if info.st_uid != ROOT_UID or info.st_gid != owner.st_gid or info.st_mode & 0o022:
+                fail("unsafe_generated_uv_lock")
+            try:
+                fd = os.open(".lock", os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=venv)
+            except FileNotFoundError:
+                return False
+            stack.callback(os.close, fd)
+            def validate():
+                info = os.fstat(fd)
+                current = os.stat(".lock", dir_fd=venv, follow_symlinks=False)
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid != ROOT_UID
+                        or info.st_gid != owner.st_gid or info.st_nlink != 1 or info.st_size != 0
+                        or stat.S_IMODE(info.st_mode) not in {0o600, 0o644, 0o666}
+                        or (info.st_dev, info.st_ino) != (current.st_dev, current.st_ino)):
+                    fail("unsafe_generated_uv_lock")
+            validate()
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                fail("generated_uv_lock_busy")
+            validate()
+            os.fchmod(fd, 0o644)
+            os.fsync(fd)
+            validate()
+            if stat.S_IMODE(os.fstat(fd).st_mode) != 0o644:
+                fail("uv_lock_normalization_failed")
+            # Detect observed parent/path substitutions; root-controlled writers
+            # must still use the existing installer lock.
+            for name, anchor, opened in ((".venv", parent, venv), (".lock", venv, fd)):
+                current = os.stat(name, dir_fd=anchor, follow_symlinks=False)
+                original = os.fstat(opened)
+                if (current.st_dev, current.st_ino) != (original.st_dev, original.st_ino):
+                    fail("unsafe_generated_uv_lock")
+            return True
+    except ProvisionError:
+        raise
+    except OSError:
+        raise ProvisionError("unsafe_generated_uv_lock", "normalize_generated_uv_lock") from None
+
+
+def require_release_ready(target):
+    """Read-only diagnostics before requiring a final 0755 release directory."""
+    physical(target)
+    try:
+        info = target.lstat()
+    except FileNotFoundError:
+        fail("release_not_found")
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != ROOT_UID or stat.S_IMODE(info.st_mode) not in {0o700, 0o755}:
+        fail("unsafe_release_directory")
+    try:
+        (target / READY).lstat()
+    except FileNotFoundError:
+        # This includes a late audit failure after some directory modes changed.
+        # Never construct a ready receipt or launch any runtime/browser here.
+        fail("release_incomplete")
+    node(target / READY, ROOT_UID, 0, 0o644, False)
+    try:
+        ready = json.loads(regular_bytes(target / READY, 16384))
+    except (ValueError, UnicodeError):
+        fail("invalid_release_receipt")
+    if (not isinstance(ready, dict) or set(ready) != {"schema", "status", "release_id", "bundle_sha256"}
+            or type(ready["schema"]) is not int or ready["schema"] != 1
+            or ready["status"] != "installed" or ready["release_id"] != target.name
+            or not hex_value(ready["bundle_sha256"], 64)):
+        fail("invalid_release_receipt")
+    return ready
+
+
 def install_release(layout, bundle, expected):
     verify_layout(layout)
     manifest, entries = parse_bundle(regular_bytes(bundle), expected)
@@ -476,6 +564,7 @@ def install_release(layout, bundle, expected):
                  "--no-install-project", "--no-install-workspace", "--python",
                  str(target / ".venv/bin/python"), "--project", str(target)],
                 env, "locked_runtime_sync", cwd=target, log=log)
+        normalize_generated_uv_lock(target)
         # venv executables may link into the separately managed Python tree.
         for name, detail in manifest["files"].items():
             if digest(regular_bytes(target / name, MAX_FILE)) != detail["sha256"]:
@@ -497,7 +586,7 @@ def install_release(layout, bundle, expected):
                 if not path.is_symlink():
                     path.chmod(0o755 if path.is_dir() or info.st_mode & 0o111 else 0o644)
         # Complete receipt is created separately; incomplete receipts are never silently reused.
-        new_json(target / ".otter-ready-v1.json", {"schema": 1, "status": "installed",
+        new_json(target / READY, {"schema": 1, "status": "installed",
                  "release_id": manifest["release_id"], "bundle_sha256": expected}, 0o644)
     return {"environment": "staging", "release_id": manifest["release_id"],
             "installed": True, "browser_smoke": "not_run", "production_activated": False}
@@ -521,11 +610,10 @@ print(json.dumps({'python':'.'.join(map(str,sys.version_info[:3])),
 def check_release(layout, release_id, browser=False):
     marker = verify_layout(layout)
     target = release_path(layout, release_id)
+    ready = require_release_ready(target)
     node(target, ROOT_UID, 0, 0o755)
     node(target / MANIFEST, ROOT_UID, 0, 0o644, False)
-    node(target / ".otter-ready-v1.json", ROOT_UID, 0, 0o644, False)
     manifest = json.loads(regular_bytes(target / MANIFEST, MAX_FILE))
-    ready = json.loads(regular_bytes(target / ".otter-ready-v1.json", 16384))
     if (not isinstance(manifest, dict) or manifest.get("release_id") != release_id
             or manifest.get("python") != PYTHON or manifest.get("sqlite") != SQLITE
             or manifest.get("uv") != UV or manifest.get("packages") != PACKAGES

@@ -6,6 +6,9 @@ import importlib.util
 import io
 import json
 import os
+import fcntl
+import shutil
+import stat
 from pathlib import Path
 import subprocess
 import sys
@@ -123,6 +126,11 @@ class EnvironmentTests(unittest.TestCase):
                 venv = Path(args[-1])
                 (venv / "bin").mkdir(parents=True)
                 (venv / "bin/python").symlink_to(runtime)
+            if step == "locked_runtime_sync":
+                # uv explicitly chmods its generated flock, ignoring umask.
+                lock = Path(cwd) / ".venv/.lock"
+                lock.write_bytes(b"")
+                lock.chmod(0o666)
             if step == "install_pinned_chromium":
                 (layout.browsers / "browser").write_bytes(b"synthetic browser")
             return b""
@@ -381,6 +389,8 @@ class EnvironmentTests(unittest.TestCase):
             self.assertFalse(result["production_activated"])
             self.assertEqual(result["browser_smoke"], "not_run")
             self.assertTrue((target / ".otter-ready-v1.json").is_file())
+            self.assertEqual((target / ".venv/.lock").stat().st_mode & 0o777, 0o644)
+            self.assertEqual((target / ".venv/.lock").read_bytes(), b"")
             self.assertEqual((target / "scripts/otter").stat().st_mode & 0o777, 0o755)
             self.assertEqual((target / "README.md").read_text(), "Synthetic source only.\n")
             self.assertFalse((layout.code / "current").exists())
@@ -432,6 +442,164 @@ class EnvironmentTests(unittest.TestCase):
                         self.fail("overlap acquired")
             with m5.install_lock(layout):
                 self.assertEqual((layout.code / ".install.lock").stat().st_ino, inode)
+
+    def new_uv_target(self):
+        target = self.root / "fresh-release"
+        target.mkdir(mode=0o700)
+        (target / ".venv").mkdir(mode=0o755)
+        lock = target / ".venv/.lock"
+        lock.write_bytes(b"")
+        lock.chmod(0o666)
+        return target, lock
+
+    def test_uv_lock_normalization_preserves_empty_inode_and_makes_it_readonly_to_service(self):
+        target, lock = self.new_uv_target()
+        before = lock.stat()
+        with mock.patch.object(m5, "ROOT_UID", os.getuid()):
+            self.assertTrue(m5.normalize_generated_uv_lock(target))
+        after = lock.stat()
+        self.assertEqual((after.st_dev, after.st_ino), (before.st_dev, before.st_ino))
+        self.assertEqual((after.st_size, after.st_nlink, stat.S_IMODE(after.st_mode)), (0, 1, 0o644))
+        self.assertFalse(after.st_mode & 0o022)
+
+    def test_real_pinned_uv_creates_lock_that_is_safely_normalized_offline(self):
+        uv = shutil.which("uv")
+        self.assertIsNotNone(uv, "This regression needs the already required uv 0.13.9")
+        actual = subprocess.check_output([uv, "--version"], text=True).split()[:2]
+        self.assertEqual(actual, ["uv", m5.UV])
+        target = self.root / "real-uv-release"
+        target.mkdir(mode=0o700)
+        (target / "pyproject.toml").write_text('[project]\nname="synthetic-uv-lock"\nversion="0.0.0"\nrequires-python=">=3.12,<3.13"\ndependencies=[]\n')
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(self.root), "UV_NO_CONFIG": "1",
+               "UV_PYTHON_DOWNLOADS": "never", "UV_CACHE_DIR": str(self.root / "uv-cache"), "UV_LINK_MODE": "copy"}
+        for args in ([uv, "venv", "--python", sys.executable, str(target / ".venv")],
+                     [uv, "lock", "--offline", "--project", str(target)],
+                     [uv, "sync", "--offline", "--locked", "--no-build", "--no-default-groups",
+                      "--no-install-project", "--no-install-workspace", "--python", str(target / ".venv/bin/python"),
+                      "--project", str(target)]):
+            result = subprocess.run(args, cwd=target, env=env, capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 0, "Pinned offline uv regression command failed")
+        lock = target / ".venv/.lock"
+        before = lock.stat()
+        self.assertEqual(stat.S_IMODE(before.st_mode), 0o666)
+        with mock.patch.object(m5, "ROOT_UID", os.getuid()):
+            self.assertTrue(m5.normalize_generated_uv_lock(target))
+        self.assertEqual(lock.stat().st_ino, before.st_ino)
+        self.assertEqual(stat.S_IMODE(lock.stat().st_mode), 0o644)
+
+    def test_generated_uv_lock_must_be_single_link_regular_empty_and_nonexecutable(self):
+        target, lock = self.new_uv_target()
+        other = self.root / "unrelated"
+        other.write_bytes(b"PRIVATE SYNTHETIC CONTENT")
+        other.chmod(0o600)
+        for kind in ("symlink", "hardlink", "directory", "fifo", "content", "executable"):
+            lock.unlink()
+            if kind == "symlink": lock.symlink_to(other)
+            elif kind == "hardlink": os.link(other, lock)
+            elif kind == "directory": lock.mkdir()
+            elif kind == "fifo": os.mkfifo(lock, 0o600)
+            else:
+                lock.write_bytes(b"unexpected" if kind == "content" else b"")
+                lock.chmod(0o777 if kind == "executable" else 0o666)
+            with mock.patch.object(m5, "ROOT_UID", os.getuid()), self.assertRaises(m5.ProvisionError):
+                m5.normalize_generated_uv_lock(target)
+            self.assertEqual(other.read_bytes(), b"PRIVATE SYNTHETIC CONTENT")
+            self.assertEqual(stat.S_IMODE(other.stat().st_mode), 0o600)
+            if kind == "directory": lock.rmdir(); lock.touch()
+        self.assertEqual(stat.S_IMODE(lock.stat().st_mode), 0o777)
+
+    def test_busy_uv_lock_is_not_chmodded_or_unlinked(self):
+        target, lock = self.new_uv_target()
+        before = lock.stat()
+        with lock.open("r+b") as holder, mock.patch.object(m5, "ROOT_UID", os.getuid()):
+            fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaisesRegex(m5.ProvisionError, "generated_uv_lock_busy"):
+                m5.normalize_generated_uv_lock(target)
+        self.assertEqual(lock.stat().st_ino, before.st_ino)
+        self.assertEqual(stat.S_IMODE(lock.stat().st_mode), 0o666)
+
+    def test_missing_uv_lock_is_not_created_and_existing_readable_release_is_not_repaired(self):
+        target, lock = self.new_uv_target()
+        lock.unlink()
+        with mock.patch.object(m5, "ROOT_UID", os.getuid()):
+            self.assertFalse(m5.normalize_generated_uv_lock(target))
+            self.assertFalse(lock.exists())
+            lock.touch(); lock.chmod(0o666); target.chmod(0o755)
+            with self.assertRaisesRegex(m5.ProvisionError, "uv_lock_requires_private_new_release"):
+                m5.normalize_generated_uv_lock(target)
+        self.assertEqual(stat.S_IMODE(lock.stat().st_mode), 0o666)
+
+    def test_other_world_writable_generated_file_still_blocks_final_ready_receipt(self):
+        path, summary = self.bundle()
+        with self.install_model() as (layout, calls):
+            original = m5.command
+            def additional_file(*args, **kwargs):
+                result = original(*args, **kwargs)
+                if args[2] == "locked_runtime_sync":
+                    extra = Path(kwargs["cwd"]) / ".venv/other.lock"
+                    extra.write_bytes(b""); extra.chmod(0o666)
+                return result
+            with mock.patch.object(m5, "command", additional_file), \
+                    self.assertRaisesRegex(m5.ProvisionError, "release_is_not_root_managed"):
+                m5.install_release(layout, path, summary["sha256"])
+            target = layout.code / "releases" / summary["release_id"]
+            self.assertFalse((target / m5.READY).exists())
+            self.assertEqual(stat.S_IMODE((target / ".venv/other.lock").stat().st_mode), 0o666)
+            self.assertEqual(stat.S_IMODE((target / ".venv/.lock").stat().st_mode), 0o644)
+
+    def test_incomplete_release_check_reports_clear_reason_and_never_launches_browser_or_repairs(self):
+        with self.install_model() as (layout, calls):
+            target = layout.code / "releases" / ("tree-" + self.tree)
+            target.mkdir(mode=0o700)
+            (target / m5.RECEIPT).write_text('{"status":"incomplete"}')
+            for mode in (0o700, 0o755):
+                target.chmod(mode)
+                before = target.stat()
+                with mock.patch.object(m5, "Layout", return_value=layout), \
+                        mock.patch.object(m5, "normalize_generated_uv_lock", side_effect=AssertionError("MUST NOT REPAIR")):
+                    code, response = self.cli(["check", "--release-id", target.name, "--browser"])
+                self.assertEqual(code, 6)
+                self.assertEqual(response, {"ok": False, "reason": "release_incomplete"})
+                self.assertEqual(target.stat().st_mode, before.st_mode)
+                self.assertEqual(target.stat().st_mtime_ns, before.st_mtime_ns)
+                self.assertFalse((target / m5.READY).exists())
+            self.assertEqual(calls, [])
+
+    def test_missing_release_and_malformed_ready_receipt_have_fixed_diagnostics(self):
+        with self.install_model() as (layout, calls):
+            release_id = "tree-" + self.tree
+            with self.assertRaisesRegex(m5.ProvisionError, "release_not_found"):
+                m5.check_release(layout, release_id, browser=True)
+            target = layout.code / "releases" / release_id
+            target.mkdir(mode=0o755)
+            ready = target / m5.READY
+            for value in ("not json", "null", '{"status":"installed"}'):
+                ready.write_text(value); ready.chmod(0o644)
+                with self.assertRaisesRegex(m5.ProvisionError, "invalid_release_receipt"):
+                    m5.check_release(layout, release_id, browser=True)
+            self.assertEqual(calls, [])
+
+    def test_complete_release_checks_lock_readonly_and_never_re_normalizes_it(self):
+        path, summary = self.bundle()
+        with self.install_model() as (layout, calls):
+            m5.install_release(layout, path, summary["sha256"])
+            original = m5.command
+            def probes(*args, **kwargs):
+                step = args[2]
+                if step == "service_account_runtime_probe":
+                    return json.dumps({"python": m5.PYTHON, "sqlite": m5.SQLITE, "packages": m5.PACKAGES,
+                        "test_package": False, "uid": os.getuid(), "code_writable": False}).encode()
+                if step == "nginx_private_access_probe": return b'{"private_access":false}'
+                if step == "service_sandboxed_browser_smoke": return b'{"ok":true,"sandbox_enabled":true}'
+                return original(*args, **kwargs)
+            with mock.patch.object(m5, "command", probes), \
+                    mock.patch.object(m5, "normalize_generated_uv_lock", side_effect=AssertionError("READ ONLY CHECK")):
+                self.assertEqual(m5.check_release(layout, summary["release_id"], browser=True)["browser_smoke"], "passed")
+                lock = layout.code / "releases" / summary["release_id"] / ".venv/.lock"
+                lock.chmod(0o666)
+                with self.assertRaisesRegex(m5.ProvisionError, "runtime_is_writable_or_special"):
+                    m5.check_release(layout, summary["release_id"])
+                self.assertEqual(stat.S_IMODE(lock.stat().st_mode), 0o666)
 
 
 if __name__ == "__main__":

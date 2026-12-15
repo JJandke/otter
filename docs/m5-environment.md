@@ -108,11 +108,35 @@ are rechecked after synchronization. Code, Python and browser trees must be
 root-owned with no group/world-writable files; code symlinks resolve only inside
 the managed prefix. No browser sandbox bypass is added.
 
+Issue #30 correction: uv 0.13.9 explicitly generates an empty `.venv/.lock`
+with mode 0666, independently of umask. Immediately after successful uv sync,
+while the **new** release is still root-private 0700, the installer validates
+that exact generated lock's owner/group, regular-file type, single link, empty
+contents, safe parent and nonexecutable mode. It takes a nonblocking exclusive
+flock and fchmods the same inode to 0644, then fsyncs it. It never unlinks,
+truncates or creates a missing lock. A busy/unsafe lock fails closed. The final
+read-only audit still rejects every other group/world-writable release entry;
+this is not a wildcard exception for lock files. No uv command runs hourly.
+
 An incomplete receipt precedes environment construction. The separate installed
 receipt is written only after setup completes; it is not browser acceptance.
 A nonblocking root-owned persistent installer lock excludes overlapping installs.
 An existing release path is refused, including after failure. Do not move a
 completed venv or remove a lock to force progress.
+
+`check`/`check --browser` are read-only: a missing release reports
+`release_not_found`; a root-owned 0700 or 0755 release lacking its ready receipt
+reports `release_incomplete` before any runtime/browser launch. Malformed ready
+metadata reports `invalid_release_receipt`. Checks never normalize permissions
+or manufacture readiness. Completed releases still undergo the full mode/digest
+audit, including `.venv/.lock`.
+
+Preserve failed releases and their receipts as evidence. Recovery from the uv
+lock failure is a fresh bundle/release ID using this corrected installer, at a
+new final path. Do not chmod/adopt the old release, edit ready receipts, disable
+audits or reuse/move its venv. Use only the newly verified release ID for later
+unit rendering/installation. Data/profile/credentials/public-calendar paths and
+the existing staging account remain unchanged; do not rerun layout/init.
 
 Install output is captured in root-private
 `/opt/otter-staging/admin-home/install.log`; CLI output uses fixed reasons/step
