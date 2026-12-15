@@ -38,12 +38,13 @@ for the completed approved website and required backend operations work.
 
 ## Current increment and owner workflow
 
-Issues #27–#29 are accepted by the owner. Current delivery: #30, staging systemd
-templates, guarded installation/control and job/hardening acceptance procedures.
+Issues #27–#30 (including the generated uv-lock fix) are accepted by the owner.
+Current delivery: #31, reviewed calendar-only Nginx candidates, a separately
+controlled loopback staging preview and HTTP/TLS/route acceptance checks.
 Ordinary patch application/offline tests activate nothing. Owner Ubuntu checks
-must establish real live hourly operation and isolated-host reboot recovery;
-installation or queued starts alone are not acceptance. No production service,
-route, certificate, credential or database is created or activated.
+must establish real certificate/hostname validation, worker permissions and
+unchanged unrelated services. Production routing and legacy removal remain
+behind Gate 3. Website/status producers remain later planned increments.
 
 For each implementation increment, deliver a git-apply-compatible patch with
 exact base/prerequisite changes, real Issue references, Conventional Commit

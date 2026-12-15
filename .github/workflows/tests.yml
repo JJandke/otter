@@ -31,6 +31,12 @@ jobs:
           PYTHONPATH: src
           OTTER_BROWSER_TESTS: '0'
         run: .venv/bin/python scripts/check_m5_pipeline.py
+      - name: Install Nginx on the disposable CI runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nginx-core
+      - name: Native Nginx HTTP TLS and atomic-reader acceptance (synthetic only)
+        run: .venv/bin/python scripts/check_m5_nginx.py --nginx /usr/sbin/nginx
       - name: M1 to M5 regressions (synthetic data, no portal access)
         env:
           PYTHONPATH: src

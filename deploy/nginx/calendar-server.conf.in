@@ -1,0 +1,30 @@
+# Calendar-only candidate. Production installation requires Gate 3.
+server {
+    @HTTP_LISTEN@
+    server_name @HOST@;
+    access_log off;
+    error_log /dev/null crit;
+    server_tokens off;
+    if ($host != @HOST@) { return 404; }
+    return 301 https://@REDIRECT_AUTHORITY@$request_uri;
+}
+server {
+    @TLS_LISTEN@
+    server_name @HOST@;
+    ssl_certificate @CERT@;
+    ssl_certificate_key @KEY@;
+    @TLS_OPTIONS@
+    if ($host != @HOST@) { return 404; }
+    access_log off;
+    error_log /dev/null crit;
+    log_not_found off;
+    server_tokens off;
+    autoindex off;
+    open_file_cache off;
+    etag off;
+    if_modified_since off;
+    max_ranges 0;
+    gzip off;
+    client_max_body_size 1k;
+    @ROUTES@
+}

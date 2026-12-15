@@ -1,0 +1,23 @@
+[Unit]
+Description=OTTER isolated loopback Nginx preview
+After=network.target
+
+[Service]
+Type=simple
+ExecStartPre=/usr/sbin/nginx -t -p /opt/otter-staging/nginx-preview/ -c /opt/otter-staging/nginx-preview/nginx.conf
+ExecStart=/usr/sbin/nginx -p /opt/otter-staging/nginx-preview/ -c /opt/otter-staging/nginx-preview/nginx.conf -g "daemon off;"
+KillSignal=SIGQUIT
+KillMode=control-group
+TimeoutStartSec=30s
+TimeoutStopSec=30s
+SendSIGKILL=yes
+Restart=no
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/opt/otter-staging/nginx-preview
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_DAC_OVERRIDE CAP_KILL
+StandardOutput=null
+StandardError=null
