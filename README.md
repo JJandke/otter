@@ -4,14 +4,14 @@ M1-M4 are accepted: browser authentication and source retrieval, conservative
 validation and SQLite persistence, retained event identities/lifecycle, and
 deterministic local ICS export. Current schema stays **4**.
 
-**M5 increment E — Issue #31:** #27–#30, including the generated uv-lock fix,
-are accepted. The architecture and revised dark website design B are approved.
-The [Nginx guide](docs/m5-nginx.md) adds calendar-only production candidates,
-an independent loopback staging preview and HTTP/TLS regression gates. The
+**M5 increment F — Issue #32:** #27–#31 are accepted. The architecture and
+revised dark website design B are approved. The [operations guide](docs/m5-operations.md)
+adds independent Uptime Kuma heartbeats, coarse status, daily verified local
+backups/retention and fresh-destination recovery checks. Off-host disaster
+recovery is out of scope by owner decision. [Nginx](docs/m5-nginx.md),
 [systemd](docs/m5-systemd.md), [pipeline](docs/m5-pipeline.md) and
-[environment](docs/m5-environment.md) guides remain the core references.
-Applying the patch activates nothing. Real Ubuntu preview/certificate/permission
-checks require owner host evidence; production cutover still requires Gate 3.
+[environment](docs/m5-environment.md) remain the core references. Applying the
+patch activates nothing; production cutover still requires Gate3.
 
 Start with the [M5 deployment contract](docs/m5-deployment.md),
 [approved website requirements](docs/m5-website.md) and

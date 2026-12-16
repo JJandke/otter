@@ -37,6 +37,7 @@ BAD_PARTS = {".git", ".venv", "__pycache__", "profile", "profiles", ".auth",
              ".provadis-m1", ".m1-acceptance", ".m1-login-tests", ".m1-gui", ".m1-browsers"}
 BAD_SUFFIXES = {".har", ".pem", ".key", ".passwd", ".sqlite", ".db", ".ics", ".jsonl"}
 SECRET_PATTERNS = [
+    re.compile(rb'"push_url"\s*:\s*"https://[^"\s]+/api/push/[A-Za-z0-9_-]{8,}'),
     re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     re.compile(rb"eyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}"),
     re.compile(rb"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{50,})"),
@@ -68,6 +69,7 @@ def source_name(name):
     if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_./-]+", name)
             or str(PurePosixPath(name)) != name or not PurePosixPath(name).parts or name.startswith("/")
             or ".." in PurePosixPath(name).parts or BAD_PARTS.intersection(PurePosixPath(name).parts)
+            or PurePosixPath(name).name == "uptime-kuma.json"
             or PurePosixPath(name).name.startswith(".env")
             or {MANIFEST, MARKER, RECEIPT, ".otter-ready-v1.json"}.intersection(PurePosixPath(name).parts)
             or PurePosixPath(name).suffix in BAD_SUFFIXES

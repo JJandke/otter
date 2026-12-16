@@ -31,6 +31,11 @@ jobs:
           PYTHONPATH: src
           OTTER_BROWSER_TESTS: '0'
         run: .venv/bin/python scripts/check_m5_pipeline.py
+      - name: Finite operations backup restore and Kuma acceptance (synthetic only)
+        env:
+          PYTHONPATH: src
+          OTTER_BROWSER_TESTS: '0'
+        run: .venv/bin/python scripts/check_m5_operations.py
       - name: Install Nginx on the disposable CI runner
         run: |
           sudo apt-get update

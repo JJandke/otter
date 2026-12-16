@@ -54,3 +54,6 @@ build/
 
 # Private finite acceptance runs and their browser profiles
 .m1-acceptance/
+
+# Private Uptime Kuma Push endpoint (token-bearing URL)
+uptime-kuma.json

@@ -113,9 +113,9 @@ def write_new(path, body, mode=0o644):
 
 def render_output(environment, output):
     output = Path(output).expanduser().absolute()
-    env.physical(output)
     if any(output.is_relative_to(Path(p)) for p in ("/etc", "/opt", "/srv", "/var/lib", "/home/ubuntu/provadis_timetable")):
         env.fail("nginx_render_must_be_nonoperational")
+    env.physical(output)
     body = servers(environment)
     output.mkdir(mode=0o700)
     write_new(output/"calendar.conf", body, 0o600)

@@ -38,13 +38,16 @@ for the completed approved website and required backend operations work.
 
 ## Current increment and owner workflow
 
-Issues #27–#30 (including the generated uv-lock fix) are accepted by the owner.
-Current delivery: #31, reviewed calendar-only Nginx candidates, a separately
-controlled loopback staging preview and HTTP/TLS/route acceptance checks.
-Ordinary patch application/offline tests activate nothing. Owner Ubuntu checks
-must establish real certificate/hostname validation, worker permissions and
-unchanged unrelated services. Production routing and legacy removal remain
-behind Gate 3. Website/status producers remain later planned increments.
+Issues #27–#31 (including the generated uv-lock fix) are accepted by the owner.
+Current delivery: #32, independent Uptime Kuma monitoring, coarse status producer,
+verified daily local backup sets/retention and fresh-destination/public fallback
+recovery. The owner selected existing Kuma alerts and a separate local backup
+folder; off-host copying/encryption/restore is out of scope and unverified.
+Source patches activate nothing. Owner host checks must establish actual unit
+hardening, Push acknowledgements AND notification/throttling/recovery delivery,
+private backup restores and group boundaries. Website status routing is #37;
+production routing, external HTTPS monitoring and legacy removal stay behind
+Gate3/#39–#40. No prior architecture/design approval is requested again.
 
 For each implementation increment, deliver a git-apply-compatible patch with
 exact base/prerequisite changes, real Issue references, Conventional Commit

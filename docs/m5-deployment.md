@@ -178,6 +178,13 @@ maintenance window. Unit restart alone is not evidence of whole-host recovery.
 
 ## Operations, seed and rollback requirements
 
+Owner update for #32 (15 December2026): use the existing Uptime Kuma Push
+monitor and the separate local private backup folder. Off-host backup/encryption/
+restore is out of scope for now; no disaster recovery claim is made. See
+[implemented operations contract](m5-operations.md). The off-host recommendations
+below remain future requirements before claiming that capability.
+
+
 Private logs use allowlisted phases/reasons/counts/durations and receipts. No
 raw payloads, account/event fields, credentials, cookies, tokens, paths or
 exception strings in routine public diagnostics. Public status, if implemented,

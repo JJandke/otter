@@ -11,6 +11,7 @@ from pathlib import Path
 BAD_PARTS = {".otter-backups", ".otter-runtime", ".otter-data", ".m1-acceptance", ".m1-login-tests", ".m1-state", ".provadis-m1", ".m1-gui", ".m1-browsers", "profile", "profiles", ".auth"}
 BAD_SUFFIXES = {".har", ".pem", ".key", ".passwd", ".sqlite", ".db", ".ics", ".jsonl"}
 PATTERNS = [
+    re.compile(rb'"push_url"\s*:\s*"https://[^"\s]+/api/push/[A-Za-z0-9_-]{8,}'),
     re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     re.compile(rb"eyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}"),
     re.compile(rb"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{50,})"),
@@ -25,6 +26,7 @@ def main() -> int:
         path = Path(raw_name.decode("utf-8"))
         if (BAD_PARTS.intersection(path.parts) or path.suffix in BAD_SUFFIXES
                 or ".sqlite" in path.name.lower() or re.search(r"\.db(?:$|[-.])", path.name, re.I)
+                or path.name == "uptime-kuma.json"
                 or path.name.startswith(".env") or path.suffix == ".env" or path.is_symlink()):
             bad.append(str(path))
             continue

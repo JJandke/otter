@@ -1,0 +1,13 @@
+[Unit]
+Description=OTTER staging @MODE@ schedule
+
+[Timer]
+OnCalendar=@CALENDAR@
+OnBootSec=3min
+RandomizedDelaySec=15s
+AccuracySec=1s
+Persistent=true
+Unit=otter-staging-@MODE@.service
+
+[Install]
+WantedBy=timers.target
